@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +13,8 @@ import hei.school.exercise.Exercise;
 import hei.school.exercise.ExerciseRepository;
 import hei.school.student.Student;
 import hei.school.student.StudentRepository;
+import hei.school.submission.notification.GradeNotification;
+import hei.school.submission.notification.GradeNotifier;
 import hei.school.web.ApiException;
 
 @Service
@@ -22,14 +25,14 @@ public class SubmissionService {
     private final SubmissionRepository submissionRepository;
     private final ExerciseRepository exerciseRepository;
     private final StudentRepository studentRepository;
-    private final GradeNotifier gradeNotifier;
+    private final List<GradeNotifier> gradeNotifiers;
 
     public SubmissionService(SubmissionRepository submissionRepository, ExerciseRepository exerciseRepository,
-            StudentRepository studentRepository, GradeNotifier gradeNotifier) {
+            StudentRepository studentRepository, List<GradeNotifier> gradeNotifiers) {
         this.submissionRepository = submissionRepository;
         this.exerciseRepository = exerciseRepository;
         this.studentRepository = studentRepository;
-        this.gradeNotifier = gradeNotifier;
+        this.gradeNotifiers = List.copyOf(gradeNotifiers);
     }
 
     @Transactional
@@ -178,7 +181,16 @@ public class SubmissionService {
         String storedFeedback = GradingPolicy.buildFeedback(feedback, daysLate, penaltyPercent, initialGrade);
 
         submissionRepository.updateGrade(id, penalizedPoints, storedFeedback);
-        gradeNotifier.notifyGrade(student, exercise.getTitle(), grade, feedback);
+        GradeNotification notification = new GradeNotification(
+                student.fullName(),
+                student.email(),
+                student.phone(),
+                exercise.getTitle(),
+                grade,
+                feedback);
+        for (GradeNotifier notifier : gradeNotifiers) {
+            notifier.notify(notification);
+        }
 
         return new GradeResult(
                 id,
