@@ -5,8 +5,12 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import hei.school.grading.GradeScale;
+
 @Service
 public class GradesCsvService {
+
+    private static final double TRUNCATION_FACTOR = Math.pow(10, GradeScale.GRADE_SCALE);
 
     private final GradesCsvRepository gradesCsvRepository;
 
@@ -21,8 +25,9 @@ public class GradesCsvService {
         for (GradesExportRow row : rows) {
             String note = "";
             if (row.rawPoints() != null) {
-                double n = row.rawPoints().doubleValue() / row.maxPoints().doubleValue() * 20;
-                n = Math.floor(n * 10) / 10;
+                double n = row.rawPoints().doubleValue() / row.maxPoints().doubleValue()
+                        * GradeScale.MAX_GRADE.doubleValue();
+                n = Math.floor(n * TRUNCATION_FACTOR) / TRUNCATION_FACTOR;
                 note = String.valueOf(n).replace('.', ',');
             }
             csv.append(row.reference()).append(';')

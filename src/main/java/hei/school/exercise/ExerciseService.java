@@ -19,6 +19,11 @@ public class ExerciseService {
 
     private static final Logger logger = LoggerFactory.getLogger(ExerciseService.class);
 
+    private static final double DEFAULT_MAX_POINTS = 20;
+    private static final long DEFAULT_TEACHER_ID = 1;
+    private static final double MIN_POSITIVE_POINTS = 0;
+    private static final int MIN_POSITIVE_CHRONO_MINUTES = 0;
+
     private final ExerciseRepository exerciseRepository;
     private final StudentRepository studentRepository;
     private final SubmissionRepository submissionRepository;
@@ -92,11 +97,11 @@ public class ExerciseService {
             }
         }
 
-        double maxPoints = 20;
+        double maxPoints = DEFAULT_MAX_POINTS;
         if (command.maxPoints() != null) {
             maxPoints = ((Number) command.maxPoints()).doubleValue();
         }
-        if (maxPoints <= 0) {
+        if (maxPoints <= MIN_POSITIVE_POINTS) {
             throw ApiException.badRequest("Le barème doit être positif");
         }
 
@@ -106,7 +111,7 @@ public class ExerciseService {
                 throw ApiException.badRequest("Le chrono doit être un nombre de minutes");
             }
             chrono = ((Number) command.chrono()).intValue();
-            if (chrono <= 0) {
+            if (chrono <= MIN_POSITIVE_CHRONO_MINUTES) {
                 throw ApiException.badRequest("Le chrono doit être un nombre de minutes positif");
             }
         }
@@ -116,7 +121,7 @@ public class ExerciseService {
         }
 
         // TODO: get the logged-in teacher once authentication exists
-        long teacherId = 1;
+        long teacherId = DEFAULT_TEACHER_ID;
         if (command.teacherId() != null) {
             teacherId = ((Number) command.teacherId()).longValue();
         }

@@ -11,12 +11,13 @@ import java.util.Map;
 
 import org.springframework.stereotype.Service;
 
+import hei.school.grading.GradeScale;
 import hei.school.web.ApiException;
 
 @Service
 public class TranscriptService {
 
-    private static final BigDecimal MAX_GRADE = new BigDecimal("20");
+    private static final long SECONDS_PER_MINUTE = 60;
 
     private final StudentRepository studentRepository;
     private final TranscriptRepository transcriptRepository;
@@ -44,7 +45,8 @@ public class TranscriptService {
                 if (row.startedAt() != null && row.submittedAt() != null) {
                     long seconds = Duration.between(row.startedAt(), row.submittedAt()).getSeconds();
                     line.put("timeTakenMinutes", BigDecimal.valueOf(seconds)
-                            .divide(BigDecimal.valueOf(60), 1, RoundingMode.HALF_UP));
+                            .divide(BigDecimal.valueOf(SECONDS_PER_MINUTE), GradeScale.GRADE_SCALE,
+                                    RoundingMode.HALF_UP));
                 } else {
                     line.put("timeTakenMinutes", null);
                 }
@@ -66,8 +68,8 @@ public class TranscriptService {
                     line.put("grade", null);
                 } else {
                     BigDecimal grade = row.rawPoints()
-                            .multiply(MAX_GRADE)
-                            .divide(row.maxPoints(), 1, RoundingMode.HALF_UP);
+                            .multiply(GradeScale.MAX_GRADE)
+                            .divide(row.maxPoints(), GradeScale.GRADE_SCALE, RoundingMode.HALF_UP);
                     line.put("status", "CORRIGÉ");
                     line.put("grade", grade);
                     line.put("feedback", row.feedback());
@@ -84,7 +86,8 @@ public class TranscriptService {
         report.put("email", student.email());
         report.put("cohort", student.cohort());
         report.put("exercises", lines);
-        report.put("average", graded == 0 ? null : total.divide(BigDecimal.valueOf(graded), 2, RoundingMode.HALF_UP));
+        report.put("average", graded == 0 ? null
+                : total.divide(BigDecimal.valueOf(graded), GradeScale.AVERAGE_SCALE, RoundingMode.HALF_UP));
         return report;
     }
 }

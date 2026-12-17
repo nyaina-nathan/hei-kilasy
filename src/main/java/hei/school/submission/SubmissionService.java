@@ -17,6 +17,8 @@ import hei.school.web.ApiException;
 @Service
 public class SubmissionService {
 
+    private static final BigDecimal MIN_POINTS = BigDecimal.ZERO;
+
     private final SubmissionRepository submissionRepository;
     private final ExerciseRepository exerciseRepository;
     private final StudentRepository studentRepository;
@@ -68,7 +70,7 @@ public class SubmissionService {
         }
 
         long daysLate = GradingPolicy.lateDays(exercise.getDeadline(), now);
-        boolean late = daysLate > 0;
+        boolean late = GradingPolicy.isLate(daysLate);
 
         long submissionId;
         if (started != null) {
@@ -115,7 +117,7 @@ public class SubmissionService {
                     submission.content(),
                     submission.repoUrl(),
                     submission.submittedAt(),
-                    daysLate > 0,
+                    GradingPolicy.isLate(daysLate),
                     daysLate,
                     GradingPolicy.penaltyPercent(daysLate));
         }
@@ -130,7 +132,7 @@ public class SubmissionService {
                 submission.content(),
                 submission.repoUrl(),
                 submission.submittedAt(),
-                daysLate > 0,
+                GradingPolicy.isLate(daysLate),
                 daysLate,
                 GradingPolicy.penaltyPercent(daysLate),
                 raw.doubleValue(),
@@ -158,20 +160,20 @@ public class SubmissionService {
 
         BigDecimal maxPoints = BigDecimal.valueOf(exercise.getMaxPoints());
         double max = maxPoints.doubleValue();
-        if (points < 0 || points > max) {
-            throw ApiException.badRequest("Les points doivent être entre 0 et " + max);
+        if (points < MIN_POINTS.doubleValue() || points > max) {
+            throw ApiException.badRequest("Les points doivent être entre " + MIN_POINTS + " et " + max);
         }
 
         LocalDate deadline = exercise.getDeadline();
         long daysLate = GradingPolicy.lateDays(deadline, submission.submittedAt());
         int penaltyPercent = GradingPolicy.penaltyPercent(daysLate);
-        boolean late = daysLate > 0;
+        boolean late = GradingPolicy.isLate(daysLate);
 
         BigDecimal initialPoints = BigDecimal.valueOf(points);
         BigDecimal initialGrade = GradingPolicy.gradeOutOf20(initialPoints, maxPoints);
         BigDecimal penalizedPoints = initialPoints
                 .multiply(BigDecimal.ONE.subtract(GradingPolicy.penaltyRate(daysLate)))
-                .setScale(2, RoundingMode.HALF_UP);
+                .setScale(GradingPolicy.PENALTY_POINTS_SCALE, RoundingMode.HALF_UP);
         BigDecimal grade = GradingPolicy.gradeOutOf20(penalizedPoints, maxPoints);
         String storedFeedback = GradingPolicy.buildFeedback(feedback, daysLate, penaltyPercent, initialGrade);
 

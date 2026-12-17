@@ -6,11 +6,16 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
+import hei.school.grading.GradeScale;
+
 final class GradingPolicy {
 
     private static final BigDecimal PENALTY_PER_DAY = new BigDecimal("0.10");
     private static final BigDecimal MAX_PENALTY = new BigDecimal("0.50");
-    private static final BigDecimal MAX_GRADE = new BigDecimal("20");
+    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
+    private static final long NO_LATE_DAYS = 0;
+    private static final long LATE_DAYS_OFFSET = 1;
+    static final int PENALTY_POINTS_SCALE = 2;
     private static final String PENALTY_MARKER = "Pénalité de retard :";
 
     private GradingPolicy() {
@@ -23,13 +28,17 @@ final class GradingPolicy {
      */
     static long lateDays(LocalDate deadline, LocalDateTime submittedAt) {
         if (deadline == null) {
-            return 0;
+            return NO_LATE_DAYS;
         }
         LocalDateTime deadlineStart = deadline.atStartOfDay();
         if (!submittedAt.isAfter(deadlineStart)) {
-            return 0;
+            return NO_LATE_DAYS;
         }
-        return ChronoUnit.DAYS.between(deadline, submittedAt.toLocalDate()) + 1;
+        return ChronoUnit.DAYS.between(deadline, submittedAt.toLocalDate()) + LATE_DAYS_OFFSET;
+    }
+
+    static boolean isLate(long daysLate) {
+        return daysLate > NO_LATE_DAYS;
     }
 
     static BigDecimal penaltyRate(long daysLate) {
@@ -37,11 +46,12 @@ final class GradingPolicy {
     }
 
     static int penaltyPercent(long daysLate) {
-        return penaltyRate(daysLate).multiply(BigDecimal.valueOf(100)).intValue();
+        return penaltyRate(daysLate).multiply(PERCENT).intValue();
     }
 
     static BigDecimal gradeOutOf20(BigDecimal points, BigDecimal maxPoints) {
-        return points.multiply(MAX_GRADE).divide(maxPoints, 1, RoundingMode.HALF_UP);
+        return points.multiply(GradeScale.MAX_GRADE)
+                .divide(maxPoints, GradeScale.GRADE_SCALE, RoundingMode.HALF_UP);
     }
 
     /**
@@ -57,12 +67,12 @@ final class GradingPolicy {
         if (marker >= 0) {
             base = base.substring(0, marker).stripTrailing();
         }
-        if (daysLate == 0) {
+        if (daysLate == NO_LATE_DAYS) {
             return marker >= 0 ? base : feedback;
         }
         String note = PENALTY_MARKER + " " + penaltyPercent + " % ("
-                + daysLate + (daysLate == 1 ? " jour" : " jours") + " de retard).\n"
-                + "Note avant pénalité : " + initialGrade + "/20.";
+                + daysLate + (daysLate == LATE_DAYS_OFFSET ? " jour" : " jours") + " de retard).\n"
+                + "Note avant pénalité : " + initialGrade + "/" + GradeScale.MAX_GRADE + ".";
         return base.isEmpty() ? note : base + "\n\n" + note;
     }
 }
