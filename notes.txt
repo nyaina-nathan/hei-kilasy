@@ -1,0 +1,18 @@
+La dependance que le compilateur ne peut pas
+detecter et qui peut entrainer des erreurs 
+au runtime est JdbcTemplate. Si elle est rompue 
+nous aurons des erreurs 500 qui ne pourront pas 
+etre visuellement detecter.
+
+Elle est invoquee deux fois dans la methode grade:
+1- Au select de l'entree
+2- A l'update de l'entree
+
+Il s'agit d'un couplage par controle car il y a un 
+boolean qui change tout le comportement 
+
+La ligne 
+exercise.getTeacher().getDepartment().getName()
+ne respecte pas la loi de Demeter car on doit passer
+par plusieurs objet avant d'obtenir l'information
+dont on a besoin

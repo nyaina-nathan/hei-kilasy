@@ -1,0 +1,128 @@
+package hei.school.exercise;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import hei.school.student.StudentRepository;
+import hei.school.submission.Submission;
+import hei.school.submission.SubmissionRepository;
+import hei.school.web.ApiException;
+
+@Service
+public class ExerciseService {
+
+    private static final Logger logger = LoggerFactory.getLogger(ExerciseService.class);
+
+    private final ExerciseRepository exerciseRepository;
+    private final StudentRepository studentRepository;
+    private final SubmissionRepository submissionRepository;
+
+    public ExerciseService(ExerciseRepository exerciseRepository, StudentRepository studentRepository,
+            SubmissionRepository submissionRepository) {
+        this.exerciseRepository = exerciseRepository;
+        this.studentRepository = studentRepository;
+        this.submissionRepository = submissionRepository;
+    }
+
+    public List<Exercise> list() {
+        return exerciseRepository.findAll();
+    }
+
+    public Exercise get(long id) {
+        return exerciseRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Exercice introuvable"));
+    }
+
+    @Transactional
+    public StartedExercise start(long exerciseId, StartExerciseCommand command) {
+        if (command.studentId() == null) {
+            throw ApiException.badRequest("studentId est obligatoire");
+        }
+        long studentId = ((Number) command.studentId()).longValue();
+
+        Exercise exercise = exerciseRepository.findById(exerciseId)
+                .orElseThrow(() -> ApiException.notFound("Exercice introuvable"));
+        if (studentRepository.findById(studentId).isEmpty()) {
+            throw ApiException.notFound("Étudiant introuvable");
+        }
+
+        Submission existing = submissionRepository.findByExerciseAndStudent(exerciseId, studentId).orElse(null);
+        if (existing != null) {
+            if (existing.submittedAt() != null) {
+                throw ApiException.conflict("Cet étudiant a déjà soumis cet exercice");
+            }
+            throw ApiException.conflict("Cet étudiant a déjà démarré cet exercice");
+        }
+
+        LocalDateTime startedAt = LocalDateTime.now();
+        submissionRepository.createStarted(exerciseId, studentId, startedAt);
+
+        return new StartedExercise(
+                exercise.getId(),
+                exercise.getTeacherId(),
+                exercise.getTitle(),
+                exercise.getDescription(),
+                exercise.getMaxPoints(),
+                exercise.getDeadline(),
+                exercise.getChrono(),
+                startedAt);
+    }
+
+    public CreatedExercise create(CreateExerciseCommand command) {
+        String title = command.title();
+        if (title == null || title.trim().isEmpty()) {
+            throw ApiException.badRequest("Le titre est obligatoire");
+        }
+
+        LocalDate deadline = null;
+        if (command.deadline() != null) {
+            try {
+                deadline = LocalDate.parse((String) command.deadline());
+            } catch (Exception ex) {
+                throw ApiException.badRequest("L'échéance doit être au format AAAA-MM-JJ");
+            }
+            if (deadline.isBefore(LocalDate.now())) {
+                throw ApiException.badRequest("L'échéance doit être dans le futur");
+            }
+        }
+
+        double maxPoints = 20;
+        if (command.maxPoints() != null) {
+            maxPoints = ((Number) command.maxPoints()).doubleValue();
+        }
+        if (maxPoints <= 0) {
+            throw ApiException.badRequest("Le barème doit être positif");
+        }
+
+        Integer chrono = null;
+        if (command.chrono() != null) {
+            if (!(command.chrono() instanceof Number)) {
+                throw ApiException.badRequest("Le chrono doit être un nombre de minutes");
+            }
+            chrono = ((Number) command.chrono()).intValue();
+            if (chrono <= 0) {
+                throw ApiException.badRequest("Le chrono doit être un nombre de minutes positif");
+            }
+        }
+
+        if (deadline == null && chrono == null) {
+            throw ApiException.badRequest("L'échéance ou le chrono est obligatoire");
+        }
+
+        // TODO: get the logged-in teacher once authentication exists
+        long teacherId = 1;
+        if (command.teacherId() != null) {
+            teacherId = ((Number) command.teacherId()).longValue();
+        }
+
+        long id = exerciseRepository.create(teacherId, title, command.description(), maxPoints, deadline, chrono);
+        logger.info("Nouvel exercice créé : {} (id {})", title, id);
+        return new CreatedExercise(id, title, maxPoints, deadline, chrono);
+    }
+}
