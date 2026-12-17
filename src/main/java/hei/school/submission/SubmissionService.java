@@ -4,18 +4,17 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import hei.school.error.DomainException;
 import hei.school.exercise.Exercise;
 import hei.school.exercise.ExerciseRepository;
 import hei.school.student.Student;
 import hei.school.student.StudentRepository;
 import hei.school.submission.notification.GradeNotification;
-import hei.school.submission.notification.GradeNotifier;
-import hei.school.web.ApiException;
+import hei.school.submission.notification.GradeNotificationPublisher;
 
 @Service
 public class SubmissionService {
@@ -25,50 +24,50 @@ public class SubmissionService {
     private final SubmissionRepository submissionRepository;
     private final ExerciseRepository exerciseRepository;
     private final StudentRepository studentRepository;
-    private final List<GradeNotifier> gradeNotifiers;
+    private final GradeNotificationPublisher notificationPublisher;
 
     public SubmissionService(SubmissionRepository submissionRepository, ExerciseRepository exerciseRepository,
-            StudentRepository studentRepository, List<GradeNotifier> gradeNotifiers) {
+            StudentRepository studentRepository, GradeNotificationPublisher notificationPublisher) {
         this.submissionRepository = submissionRepository;
         this.exerciseRepository = exerciseRepository;
         this.studentRepository = studentRepository;
-        this.gradeNotifiers = List.copyOf(gradeNotifiers);
+        this.notificationPublisher = notificationPublisher;
     }
 
     @Transactional
     public SubmissionReceipt submit(long exerciseId, SubmitSubmissionCommand command) {
         if (command.studentId() == null) {
-            throw ApiException.badRequest("studentId est obligatoire");
+            throw DomainException.badRequest("studentId est obligatoire");
         }
         long studentId = ((Number) command.studentId()).longValue();
         String content = command.content();
         String repoUrl = command.repoUrl();
         if ((content == null || content.isBlank()) && (repoUrl == null || repoUrl.isBlank())) {
-            throw ApiException.badRequest("Il faut du code ou un lien vers un dépôt GitHub");
+            throw DomainException.badRequest("Il faut du code ou un lien vers un dépôt GitHub");
         }
         if (repoUrl != null && !repoUrl.isBlank() && !repoUrl.startsWith("https://github.com/")) {
-            throw ApiException.badRequest("Le lien doit pointer vers GitHub");
+            throw DomainException.badRequest("Le lien doit pointer vers GitHub");
         }
 
         Exercise exercise = exerciseRepository.findById(exerciseId)
-                .orElseThrow(() -> ApiException.notFound("Exercice introuvable"));
+                .orElseThrow(() -> DomainException.notFound("Exercice introuvable"));
         if (studentRepository.findById(studentId).isEmpty()) {
-            throw ApiException.notFound("Étudiant introuvable");
+            throw DomainException.notFound("Étudiant introuvable");
         }
 
         Submission started = submissionRepository.findByExerciseAndStudent(exerciseId, studentId).orElse(null);
         if (started != null && started.submittedAt() != null) {
-            throw ApiException.conflict("Cet étudiant a déjà soumis cet exercice");
+            throw DomainException.conflict("Cet étudiant a déjà soumis cet exercice");
         }
 
         Integer chrono = exercise.getChrono();
         LocalDateTime now = LocalDateTime.now();
         if (chrono != null) {
             if (started == null || started.startedAt() == null) {
-                throw ApiException.conflict("Cet étudiant n'a pas démarré cet exercice");
+                throw DomainException.conflict("Cet étudiant n'a pas démarré cet exercice");
             }
             if (now.isAfter(started.startedAt().plusMinutes(chrono))) {
-                throw ApiException.unprocessableEntity("Le temps imparti (" + chrono + " minutes) est dépassé");
+                throw DomainException.unprocessableEntity("Le temps imparti (" + chrono + " minutes) est dépassé");
             }
         }
 
@@ -94,9 +93,9 @@ public class SubmissionService {
 
     public SubmissionDetail get(long id) {
         Submission submission = submissionRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Soumission introuvable"));
+                .orElseThrow(() -> DomainException.notFound("Soumission introuvable"));
         Exercise exercise = exerciseRepository.findById(submission.exerciseId())
-                .orElseThrow(() -> ApiException.notFound("Soumission introuvable"));
+                .orElseThrow(() -> DomainException.notFound("Soumission introuvable"));
 
         if (submission.submittedAt() == null) {
             return new InProgressSubmissionDetail(
@@ -145,26 +144,26 @@ public class SubmissionService {
 
     public GradeResult grade(long id, GradeSubmissionCommand command) {
         if (command.points() == null) {
-            throw ApiException.badRequest("points est obligatoire");
+            throw DomainException.badRequest("points est obligatoire");
         }
         double points = ((Number) command.points()).doubleValue();
         String feedback = command.feedback();
 
         Submission submission = submissionRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Soumission introuvable"));
+                .orElseThrow(() -> DomainException.notFound("Soumission introuvable"));
         if (submission.submittedAt() == null) {
-            throw ApiException.conflict("Cette soumission n'a pas encore été rendue");
+            throw DomainException.conflict("Cette soumission n'a pas encore été rendue");
         }
 
         Exercise exercise = exerciseRepository.findById(submission.exerciseId())
-                .orElseThrow(() -> ApiException.notFound("Soumission introuvable"));
+                .orElseThrow(() -> DomainException.notFound("Soumission introuvable"));
         Student student = studentRepository.findById(submission.studentId())
-                .orElseThrow(() -> ApiException.notFound("Soumission introuvable"));
+                .orElseThrow(() -> DomainException.notFound("Soumission introuvable"));
 
         BigDecimal maxPoints = BigDecimal.valueOf(exercise.getMaxPoints());
         double max = maxPoints.doubleValue();
         if (points < MIN_POINTS.doubleValue() || points > max) {
-            throw ApiException.badRequest("Les points doivent être entre " + MIN_POINTS + " et " + max);
+            throw DomainException.badRequest("Les points doivent être entre " + MIN_POINTS + " et " + max);
         }
 
         LocalDate deadline = exercise.getDeadline();
@@ -188,9 +187,7 @@ public class SubmissionService {
                 exercise.getTitle(),
                 grade,
                 feedback);
-        for (GradeNotifier notifier : gradeNotifiers) {
-            notifier.notify(notification);
-        }
+        notificationPublisher.publish(notification);
 
         return new GradeResult(
                 id,

@@ -11,8 +11,8 @@ import java.util.Map;
 
 import org.springframework.stereotype.Service;
 
+import hei.school.error.DomainException;
 import hei.school.grading.GradeScale;
-import hei.school.web.ApiException;
 
 @Service
 public class TranscriptService {
@@ -29,7 +29,7 @@ public class TranscriptService {
 
     public Map<String, Object> build(long studentId) {
         Student student = studentRepository.findById(studentId)
-                .orElseThrow(() -> ApiException.notFound("Étudiant introuvable"));
+                .orElseThrow(() -> DomainException.notFound("Étudiant introuvable"));
 
         List<TranscriptRow> rows = transcriptRepository.findByStudentId(studentId);
         List<Map<String, Object>> lines = new ArrayList<>();
